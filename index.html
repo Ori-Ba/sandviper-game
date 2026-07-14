@@ -178,11 +178,23 @@
   .tbtn:active { background:rgba(60,180,110,0.55); }
   .tbtn.dis { opacity:0.35; }
   #tb-pause { position:fixed; top:12px; left:46%; width:44px; height:44px; font-size:15px; pointer-events:auto; z-index:26; }
-  body.touch-mode #cm-cluster { bottom:96px; }
-  body.touch-mode #left-cluster { bottom:96px; left:10px; transform:scale(0.85); transform-origin:bottom left; }
-  body.touch-mode #hp-wrap { bottom:172px; width:190px; }
-  body.touch-mode #minimap-wrap { bottom:96px; }
-  body.touch-mode #mute-btn { bottom:150px; right:20px; }
+  /* compact mobile HUD — the sky belongs to the game, not the widgets */
+  body.touch-mode #minimap { width:112px; height:112px; }
+  body.touch-mode #minimap-wrap { bottom:96px; right:10px; }
+  body.touch-mode #obj-box { transform:scale(0.68); transform-origin:top right; top:6px; right:6px; }
+  body.touch-mode #score-box { transform:scale(0.78); transform-origin:top left; top:8px; left:8px; }
+  body.touch-mode #rwr-tag { top:58px; left:10px; font-size:10px; }
+  body.touch-mode #left-cluster { bottom:88px; left:8px; transform:scale(0.62); transform-origin:bottom left; }
+  body.touch-mode #hp-wrap { bottom:148px; left:8px; width:190px; transform:scale(0.68); transform-origin:bottom left; }
+  body.touch-mode #cm-cluster { bottom:86px; transform:translateX(-50%) scale(0.78); transform-origin:bottom center; }
+  body.touch-mode #mute-btn { bottom:96px; right:128px; transform:scale(0.8); }
+  body.touch-mode #stage-banner { top:5%; }
+  body.touch-mode #stage-banner .bt { font-size:18px; letter-spacing:2px; }
+  body.touch-mode #stage-banner .bs { font-size:9px; letter-spacing:2px; }
+  body.touch-mode .toast { font-size:14px; }
+  body.touch-mode .toast.big { font-size:20px; }
+  body.touch-mode #radio-line { bottom:158px; font-size:11px; }
+  body.touch-mode #toasts { top:12%; }
 </style>
 </head>
 <body>
