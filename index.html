@@ -236,8 +236,8 @@
   <div class="stick" id="stick-l"><div class="knob"></div></div>
   <div class="stick" id="stick-r"><div class="knob"></div></div>
   <div id="touch-btns">
-    <div class="tbtn" id="tb-cm">CM</div>
     <div class="tbtn" id="tb-msl">MSL</div>
+    <div class="tbtn" id="tb-cm">CM</div>
     <div class="tbtn" id="tb-flip">FLIP</div>
   </div>
   <div class="tbtn" id="tb-pause">⏸</div>
@@ -250,6 +250,7 @@
   <div class="controls" id="controls-list"></div>
   <div class="click-hint">▶ CLICK TO FLY</div>
   <div class="settings-link">⚙ SETTINGS — שינוי מקשים ושליטה</div>
+  <div class="settings-link" id="install-link" style="display:none;color:#ffd76a;">📲 INSTALL — התקן כאפליקציה בטלפון</div>
 </div>
 
 <div id="dead-overlay" class="overlay hidden">
@@ -328,6 +329,23 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 if('serviceWorker' in navigator && location.protocol.indexOf('http')===0)
   navigator.serviceWorker.register('./sw.js').catch(()=>{});
+// real install button — Chrome only offers the install prompt through a user gesture
+let deferredInstall=null;
+window.addEventListener('beforeinstallprompt', e=>{
+  e.preventDefault(); deferredInstall=e;
+  const el=document.getElementById('install-link'); if(el) el.style.display='block';
+});
+window.addEventListener('appinstalled', ()=>{
+  deferredInstall=null;
+  const el=document.getElementById('install-link'); if(el) el.style.display='none';
+});
+document.addEventListener('DOMContentLoaded', ()=>{
+  const el=document.getElementById('install-link');
+  if(el) el.addEventListener('click', ev=>{
+    ev.stopPropagation();
+    if(deferredInstall){ deferredInstall.prompt(); deferredInstall=null; el.style.display='none'; }
+  });
+});
 window.addEventListener('error', e => {
   const o = document.getElementById('err-overlay');
   o.style.display = 'flex';
@@ -2419,8 +2437,10 @@ function tick(rawDt){
     S.shieldToastT-=dt;
     S.comboT-=dt; if(S.comboT<=0) S.combo=0;
     if(IS_TOUCH && touchState.rightOn){
-      S.aimYaw -= touchState.rx*2.4*dt;
-      S.aimPitch = clamp(S.aimPitch - touchState.ry*1.9*dt, -1.25, 1.25);
+      // signed-square response: precise near center, strong at the edge; pitch deliberately gentler
+      const cx=touchState.rx*Math.abs(touchState.rx), cy=touchState.ry*Math.abs(touchState.ry);
+      S.aimYaw -= cx*2.2*OPTS.sens*dt;
+      S.aimPitch = clamp(S.aimPitch - cy*1.15*OPTS.sens*dt, -1.25, 1.25);
     }
     if(S.transT>0){ S.transT-=dt; if(S.transT<=0) transitionStage(); }
     if(S.victoryT>0){ S.victoryT-=dt; if(S.victoryT<=0) showVictory(); }

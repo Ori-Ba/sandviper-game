@@ -1,4 +1,4 @@
-const CACHE = 'sandviper-v3';
+const CACHE = 'sandviper-v4';
 const ASSETS = [
   './', './index.html', './f15.glb', './manifest.webmanifest',
   './icon-192.png', './icon-512.png',
