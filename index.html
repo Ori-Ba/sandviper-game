@@ -258,7 +258,7 @@
 <div id="start-overlay" class="overlay">
   <div class="title">SANDVIPER</div>
   <div class="subtitle">MIDNIGHT HAMMER</div>
-  <div class="slice-tag">— 5 SECTORS · KILL THE AIR DEFENSES · BOMB THE REACTOR —</div>
+  <div class="slice-tag">— 10 SECTORS · KILL THE AIR DEFENSES · BOMB THE BUNKERS — <span id="ver-tag">v2.7</span></div>
   <div class="controls" id="controls-list"></div>
   <div class="click-hint">▶ CLICK TO FLY</div>
   <div class="settings-link">⚙ SETTINGS — שינוי מקשים ושליטה</div>
@@ -339,8 +339,16 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-if('serviceWorker' in navigator && location.protocol.indexOf('http')===0)
+window.GAME_VER='2.7';
+if('serviceWorker' in navigator && location.protocol.indexOf('http')===0){
   navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  // when a new version's service worker takes over, reload once so players always get the latest build
+  let swReloaded=false;
+  navigator.serviceWorker.addEventListener('controllerchange', ()=>{
+    if(swReloaded) return; swReloaded=true;
+    location.reload();
+  });
+}
 // real install button — Chrome only offers the install prompt through a user gesture
 let deferredInstall=null;
 window.addEventListener('beforeinstallprompt', e=>{
