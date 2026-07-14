@@ -269,7 +269,10 @@
   <div class="subtitle" style="letter-spacing:3px;">THE REACTOR IS BURNING — NUCLEAR PROGRAM CRIPPLED</div>
   <div class="big-stat" id="clear-score"></div>
   <div class="bonus-line" id="clear-bonuses"></div>
-  <div class="dim">PRESS R TO FLY THE WHOLE OP AGAIN — BEAT YOUR BEST</div>
+  <div style="display:flex;gap:14px;justify-content:center;margin-top:12px;flex-wrap:wrap;">
+    <div class="set-btn" id="btn-again" style="font-size:14px;">▶ FLY THE OP AGAIN (R)</div>
+    <div class="set-btn" id="btn-menu2" style="font-size:14px;">↺ MAIN MENU</div>
+  </div>
   <div class="settings-link">⚙ SETTINGS — שינוי מקשים ושליטה</div>
 </div>
 
@@ -336,7 +339,10 @@ const clamp = (v,a,b)=>v<a?a:v>b?b:v;
 const lerp = (a,b,t)=>a+(b-a)*t;
 const rand = (a=1,b=0)=>b+Math.random()*(a-b);
 const TAU = Math.PI*2;
-const IS_TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window || location.search.includes('touch=1');
+// primary-pointer detection only — touchscreen laptops with a mouse stay in desktop mode (?touch=1 / ?touch=0 override)
+const IS_TOUCH = location.search.includes('touch=1') ? true
+               : location.search.includes('touch=0') ? false
+               : matchMedia('(pointer: coarse)').matches;
 const V3 = (x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 const _v1=V3(), _v2=V3(), _v3=V3(), _v4=V3(), _q1=new THREE.Quaternion(), _m1=new THREE.Matrix4();
 
@@ -413,6 +419,10 @@ function updateEngineSound(throttle, ab){
   engGain.gain.setTargetAtTime(0.05 + throttle*0.1 + (ab?0.07:0), AC.currentTime, 0.1);
   engOsc.frequency.setTargetAtTime(40+throttle*46, AC.currentTime, 0.1);
   engOscG.gain.setTargetAtTime(0.02+throttle*0.035, AC.currentTime, 0.1);
+}
+function hushEngine(){ // silence the airframe on menus/pause/death
+  engGain.gain.setTargetAtTime(0, AC.currentTime, 0.1);
+  engOscG.gain.setTargetAtTime(0, AC.currentTime, 0.1);
 }
 
 /* ============================== NOISE / TERRAIN ============================== */
@@ -1151,6 +1161,10 @@ function resetGame(){
 const DEFAULT_BINDS={ throttleUp:'KeyW', throttleDown:'KeyS', strafeLeft:'KeyA', strafeRight:'KeyD', highG:'ShiftLeft', flare:'KeyF', restart:'KeyR', mute:'KeyM' };
 let BINDS={...DEFAULT_BINDS}, OPTS={ swapMouse:false, sens:1 };
 try{ Object.assign(BINDS, JSON.parse(localStorage.getItem('sv_binds')||'{}')); }catch(e){}
+// migrate old saves: drop removed actions (e.g. chaff) and bail to defaults on any duplicate key
+for(const k in BINDS) if(!(k in DEFAULT_BINDS)) delete BINDS[k];
+{ const codes=Object.values(BINDS);
+  if(new Set(codes).size!==codes.length) BINDS={...DEFAULT_BINDS}; }
 try{ Object.assign(OPTS, JSON.parse(localStorage.getItem('sv_opts')||'{}')); }catch(e){}
 function saveSettings(){ try{ localStorage.setItem('sv_binds',JSON.stringify(BINDS)); localStorage.setItem('sv_opts',JSON.stringify(OPTS)); }catch(e){} }
 const KEY_NAMES={ ShiftLeft:'L-SHIFT', ShiftRight:'R-SHIFT', ControlLeft:'L-CTRL', ControlRight:'R-CTRL',
@@ -1211,9 +1225,12 @@ function triggerFlip(){
 }
 addEventListener('mousedown',e=>{
   if(S.phase!=='fly') return;
+  // lost pointer lock mid-flight (fast resume after ESC)? first click re-locks instead of firing
+  if(!IS_TOUCH && document.pointerLockElement!==renderer.domElement){ lockPointer(); return; }
   if(e.button===(OPTS.swapMouse?2:0)) mouseDown=true;
   if(e.button===(OPTS.swapMouse?0:2)) fireAGM();
 });
+addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; mouseDown=false; }); // no stuck keys after Alt-Tab
 addEventListener('mouseup',e=>{ if(e.button===(OPTS.swapMouse?2:0)) mouseDown=false; });
 addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('mousemove',e=>{
@@ -1223,19 +1240,24 @@ addEventListener('mousemove',e=>{
   S.aimPitch = clamp(S.aimPitch - e.movementY*sens, -1.25, 1.25);
 });
 document.addEventListener('pointerlockchange',()=>{
-  if(document.pointerLockElement!==renderer.domElement && S.phase==='fly'){
+  if(document.pointerLockElement!==renderer.domElement && S.phase==='fly' && !IS_TOUCH){
     S.phase='paused';
+    setLockTone(false); hushEngine();
     document.getElementById('pause-sector').textContent=`SECTOR ${S.stage+1} / ${STAGE_DEFS.length}`;
     show('pause-overlay');
   }
 });
-function lockPointer(){ if(IS_TOUCH) return; renderer.domElement.requestPointerLock(); }
+function lockPointer(){
+  if(IS_TOUCH) return;
+  try{ const p=renderer.domElement.requestPointerLock(); if(p && p.catch) p.catch(()=>{}); }catch(e){}
+}
 
 /* ============================== TOUCH CONTROLS (mobile) ============================== */
 const touchState={ lx:0, ly:0, rx:0, ry:0, leftOn:false, rightOn:false, highG:false };
+let touchUIShown=false; // synced to phase each frame so menu taps reach the overlay buttons
 function setupTouch(){
   document.body.classList.add('touch-mode');
-  document.getElementById('touch-ui').style.display='block';
+  document.getElementById('touch-ui').style.display='none';  // shown only while flying
   const zones=[
     { el:document.getElementById('tz-left'),  stick:document.getElementById('stick-l'), side:'l' },
     { el:document.getElementById('tz-right'), stick:document.getElementById('stick-r'), side:'r' },
@@ -1250,7 +1272,7 @@ function setupTouch(){
              touchState.highG=Math.hypot(dx,dy)>0.92; }   // slam the stick = high-G break
     };
     z.el.addEventListener('pointerdown',e=>{
-      if(pid!==null) return;
+      if(pid!==null || S.phase!=='fly') return;
       pid=e.pointerId; ox=e.clientX; oy=e.clientY;
       try{ z.el.setPointerCapture(pid); }catch(err){}
       z.stick.style.display='block';
@@ -1274,6 +1296,7 @@ function setupTouch(){
     e.preventDefault();
     if(S.phase==='fly'){
       S.phase='paused';
+      setLockTone(false); hushEngine();
       document.getElementById('pause-sector').textContent=`SECTOR ${S.stage+1} / ${STAGE_DEFS.length}`;
       show('pause-overlay');
     }
@@ -1355,11 +1378,13 @@ function goToMenu(){
   hide('dead-overlay'); hide('clear-overlay'); hide('pause-overlay');
   S.phase='menu';
   $('hud').style.display='none';
-  setLockTone(false);
+  setLockTone(false); hushEngine();
   show('start-overlay');
 }
 $('btn-continue').addEventListener('click',()=>restart());
 $('btn-menu').addEventListener('click',goToMenu);
+$('btn-again').addEventListener('click',()=>restart());   // victory screen — touch players need buttons too
+$('btn-menu2').addEventListener('click',goToMenu);
 refreshKeyLabels();
 
 function restart(){
@@ -1947,7 +1972,7 @@ function damagePlayer(dmg, cause){
 function die(cause){
   S.phase='dead'; S.cause=cause;
   explode(player.pos,true);
-  setLockTone(false);
+  setLockTone(false); hushEngine();
   document.exitPointerLock();
   $('death-cause').textContent=cause;
   $('death-sector').textContent=`SECTOR ${S.stage+1} / ${STAGE_DEFS.length} — ${STAGE_DEFS[S.stage].name.split('— ')[1]||''}`;
@@ -1962,7 +1987,7 @@ function saveBest(){
 function showVictory(){
   if(S.phase!=='fly') return;
   S.phase='clear';
-  setLockTone(false);
+  setLockTone(false); hushEngine();
   document.exitPointerLock();
   let bonus=0; const lines=[];
   if(!S.everLocked){ bonus+=3000; lines.push('GHOST — never locked · +3000'); }
@@ -2324,6 +2349,7 @@ function updateWrecks(dt){
     w.t-=dt;
     if(w.t<=0){
       w.t=0.16;
+      if(w.pos.distanceToSquared(player.pos)>2300*2300) continue;   // distant fires don't burn the sprite budget
       firePool.spawn(_v1.copy(w.pos).add(_v2.set(rand(4,-4),rand(3),rand(4,-4))),_v3.set(0,rand(9,4),0),4,7,rand(0.6,0.3),0xff9040,0.85);
       smokePool.spawn(_v1.copy(w.pos).add(_v2.set(rand(3,-3),6,rand(3,-3))),_v3.set(rand(3,-3),rand(15,8),rand(3,-3)),6,20,rand(2.8,1.6),0x2a2a28,0.5);
     }
@@ -2332,6 +2358,7 @@ function updateWrecks(dt){
     sv.t-=dt;
     if(sv.t<=0){
       sv.t=0.22;
+      if(sv.pos.distanceToSquared(player.pos)>2300*2300) continue;
       smokePool.spawn(sv.pos,_v1.set(rand(2,-2),rand(14,9),rand(2,-2)),7,20,rand(3,2),0xdfe4e8,0.35);
     }
   }
@@ -2374,6 +2401,10 @@ function tick(rawDt){
     dt=rawDt*ts;
   }
   flashLight.intensity=Math.max(0,flashLight.intensity-flashLight.intensity*8*rawDt);
+  if(IS_TOUCH && touchUIShown!==(S.phase==='fly')){
+    touchUIShown=(S.phase==='fly');
+    document.getElementById('touch-ui').style.display=touchUIShown?'block':'none';
+  }
 
   if(S.phase==='fly' && dt>0){
     S.time+=dt;
@@ -2423,7 +2454,7 @@ function tick(rawDt){
   }
   firePool.update(Math.max(dt,rawDt*0.25));
   smokePool.update(Math.max(dt,rawDt*0.25));
-  updateTracers(dt);
+  updateTracers(S.phase==='paused'?0:dt);   // pausing must not let bullets fly past you
   composer.render();
 }
 requestAnimationFrame(frame);
